@@ -12,7 +12,7 @@ C_WHITE='\033[1;37m'
 
 clear
 printf "${C_CYAN}======================================================${C_RESET}\n"
-printf "${C_WHITE}   🚀 ULTIMATE MDM & LIGHTSPEED TAKEOVER (v14) 🚀     ${C_RESET}\n"
+printf "${C_WHITE}   🚀 ULTIMATE MDM & LIGHTSPEED TAKEOVER (v15) 🚀     ${C_RESET}\n"
 printf "${C_CYAN}======================================================${C_RESET}\n"
 printf "${C_GREEN}1) Stop and Exit${C_RESET}\n"
 printf "${C_GREEN}2) Bypass MDM + Kill Lightspeed${C_RESET}\n"
@@ -68,7 +68,7 @@ if [ "$menu_choice" != "5" ]; then
 /usr/bin/killall -HUP mDNSResponder 2>/dev/null
 EOF
     chmod +x "$DATA_VOL/private/var/root/kill-ls.sh"
-
+    
     cat << 'EOF' > "$DATA_VOL/Library/LaunchDaemons/com.custom.killls.plist"
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -100,37 +100,118 @@ if [ "$menu_choice" == "2" ]; then
     printf "${C_GREEN}✅ MDM Servers Blocked.${C_RESET}\n"
 
 elif [ "$menu_choice" == "3" ]; then
-    printf "\n${C_CYAN}[*] Nuking iPhone Mirroring Block (v25)...${C_RESET}\n"
+    printf "\n${C_CYAN}[*] Nuking iPhone Mirroring Block...${C_RESET}\n"
     
-    # 1. Surgical Deletion: Hunt down every file containing the specific UUID (14CE4B3F)
-    # and the profile identifier (restrictions.14)
-    printf "${C_BLUE}[*] Hunting down profile files...${C_RESET}\n"
-    find "$DATA_VOL" -iname "*14CE4B3F*" -exec rm -rf {} + 2>/dev/null
-    find "$DATA_VOL" -iname "*restrictions.14*" -exec rm -rf {} + 2>/dev/null
-
-    # 2. Clear the Managed Preferences cache (where macOS stores the enforced restrictions)
-    printf "${C_BLUE}[*] Clearing Managed Preferences cache...${C_RESET}\n"
+    # 1. Clear Caches
+    printf "${C_BLUE}[*] Clearing ScreenContinuity cache and Managed Preferences...${C_RESET}\n"
+    find "$DATA_VOL/Users" -name "com.apple.ScreenContinuity.plist" -exec rm -f {} + 2>/dev/null
     rm -rf "$DATA_VOL/private/var/db/ManagedClient/"* 2>/dev/null
     rm -rf "$DATA_VOL/Library/Managed Preferences/"* 2>/dev/null
 
-    # 3. Patch the Eligibility File (just in case)
-    ELIG_FILE=$(find "$DATA_VOL" -name "eligibility.plist" -path "*os_eligibility*" 2>/dev/null | head -n 1)
-    if [ -n "$ELIG_FILE" ]; then
-        chflags nouchg "$ELIG_FILE" 2>/dev/null
-        plutil -convert xml1 "$ELIG_FILE" 2>/dev/null
-        /usr/libexec/PlistBuddy -c "Set :DeviceRegion US" "$ELIG_FILE" 2>/dev/null
-        /usr/libexec/PlistBuddy -c "Add :DeviceRegion string US" "$ELIG_FILE" 2>/dev/null
-        chflags uchg "$ELIG_FILE" 2>/dev/null
+    # 2. Strip from MDM_ComputerPrefs.plist (The main database)
+    MDM_FILE=$(find "$DATA_VOL" -name "MDM_ComputerPrefs.plist" 2>/dev/null | head -n 1)
+    if [ -n "$MDM_FILE" ]; then
+        printf "${C_BLUE}[*] Stripping payload from MDM_ComputerPrefs.plist...${C_RESET}\n"
+        chflags nouchg "$MDM_FILE" 2>/dev/null
+        plutil -convert xml1 "$MDM_FILE" 2>/dev/null
+        
+        j=0
+        DEL=()
+        while /usr/libexec/PlistBuddy -c "Print :PayloadContent:$j" "$MDM_FILE" >/dev/null 2>&1; do
+            if /usr/libexec/PlistBuddy -c "Print :PayloadContent:$j" "$MDM_FILE" 2>/dev/null | grep -qiE "iphone|mirror"; then
+                DEL+=($j)
+            fi
+            ((j++))
+        done
+
+        if [ ${#DEL[@]} -gt 0 ]; then
+            sorted=($(for i in "${DEL[@]}"; do echo $i; done | sort -rn))
+            for idx in "${sorted[@]}"; do
+                /usr/libexec/PlistBuddy -c "Delete :PayloadContent:$idx" "$MDM_FILE"
+            done
+            printf "${C_GREEN}✅ Payload removed.${C_RESET}\n"
+        else
+            printf "${C_RED}❌ Payload not found in main database.${C_RESET}\n"
+        fi
+        plutil -convert binary1 "$MDM_FILE" 2>/dev/null
+        chflags uchg "$MDM_FILE" 2>/dev/null
     fi
 
-    # 4. Install a specific Guardian for the iPhone block
+    # 3. Auto-Detect standalone restriction files
+    printf "${C_BLUE}[*] Scanning for standalone restriction files...${C_RESET}\n"
+    FOUND_FILES=()
+    while IFS= read -r file; do
+        if [ -n "$file" ]; then FOUND_FILES+=("$file"); fi
+    done < <(find "$DATA_VOL" -iname "*14CE4B3F*" 2>/dev/null)
+    
+    if [ ${#FOUND_FILES[@]} -gt 0 ]; then
+        for target in "${FOUND_FILES[@]}"; do
+            chflags nouchg "$target" 2>/dev/null
+            rm -rf "$target" 2>/dev/null
+        done
+    fi
+
+    # 4. Create the Dummy Trap (Breaks MDM re-installation)
+    printf "${C_BLUE}[*] Deploying Dummy Profile Trap...${C_RESET}\n"
+    TRAP_DIR="$DATA_VOL/private/var/db/ConfigurationProfiles/Store"
+    mkdir -p "$TRAP_DIR"
+    TRAP_FILE="$TRAP_DIR/14CE4B3F-F58A-4BEA-93C9-0F5917F9D083.plist"
+    
+    chflags nouchg "$TRAP_FILE" 2>/dev/null
+    rm -f "$TRAP_FILE" 2>/dev/null
+
+    cat << 'EOF' > "$TRAP_FILE"
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>PayloadIdentifier</key>
+    <string>com.mosyle.restrictions.14</string>
+    <key>PayloadUUID</key>
+    <string>14CE4B3F-F58A-4BEA-93C9-0F5917F9D083</string>
+    <key>PayloadType</key>
+    <string>Configuration</string>
+    <key>PayloadContent</key>
+    <array/>
+</dict>
+</plist>
+EOF
+    chflags uchg "$TRAP_FILE"
+    printf "${C_GREEN}✅ Dummy Trap created. Mosyle will fail to overwrite it.${C_RESET}\n"
+
+    # 5. Install Guardian to re-apply trap if Mosyle deletes it
     cat << 'EOF' > "$DATA_VOL/private/var/root/guard-iphone.sh"
 #!/bin/bash
-# Continuously hunt and destroy the iPhone block
-find /Volumes -iname "*14CE4B3F*" -exec rm -rf {} + 2>/dev/null
-find /Volumes -iname "*restrictions.14*" -exec rm -rf {} + 2>/dev/null
+# Clear caches
+find /Volumes -name "com.apple.ScreenContinuity.plist" -exec rm -f {} + 2>/dev/null
 rm -rf /private/var/db/ManagedClient/* 2>/dev/null
 rm -rf "/Library/Managed Preferences/"* 2>/dev/null
+
+# Strip MDM
+FILE=$(find /Volumes -name "MDM_ComputerPrefs.plist" 2>/dev/null | head -n 1)
+if [ -n "$FILE" ]; then
+    plutil -convert xml1 "$FILE" 2>/dev/null
+    chflags nouchg "$FILE" 2>/dev/null
+    j=0; DEL=()
+    while /usr/libexec/PlistBuddy -c "Print :PayloadContent:$j" "$FILE" >/dev/null 2>&1; do
+        if /usr/libexec/PlistBuddy -c "Print :PayloadContent:$j" "$FILE" 2>/dev/null | grep -qiE "iphone|mirror"; then DEL+=($j); fi
+        ((j++))
+    done
+    if [ ${#DEL[@]} -gt 0 ]; then
+        sorted=($(for i in "${DEL[@]}"; do echo $i; done | sort -rn))
+        for idx in "${sorted[@]}"; do /usr/libexec/PlistBuddy -c "Delete :PayloadContent:$idx" "$FILE"; done
+        plutil -convert binary1 "$FILE" 2>/dev/null
+        chflags uchg "$FILE" 2>/dev/null
+    fi
+fi
+
+# Re-apply Trap
+TRAP="/private/var/db/ConfigurationProfiles/Store/14CE4B3F-F58A-4BEA-93C9-0F5917F9D083.plist"
+if [ ! -f "$TRAP" ]; then
+    mkdir -p /private/var/db/ConfigurationProfiles/Store
+    echo '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>PayloadIdentifier</key><string>com.mosyle.restrictions.14</string><key>PayloadUUID</key><string>14CE4B3F-F58A-4BEA-93C9-0F5917F9D083</string><key>PayloadType</key><string>Configuration</string><key>PayloadContent</key><array/></dict></plist>' > "$TRAP"
+    chflags uchg "$TRAP" 2>/dev/null
+fi
 EOF
     chmod +x "$DATA_VOL/private/var/root/guard-iphone.sh"
 
@@ -143,22 +224,21 @@ EOF
     <key>ProgramArguments</key>
     <array><string>/bin/bash</string><string>/private/var/root/guard-iphone.sh</string></array>
     <key>RunAtLoad</key><true/>
-    <key>StartInterval</key><integer>10</integer>
+    <key>StartInterval</key><integer>15</integer>
     <key>KeepAlive</key><true/>
 </dict>
 </plist>
 EOF
     bash "$DATA_VOL/private/var/root/guard-iphone.sh"
-    printf "${C_GREEN}✅ iPhone Mirroring profile files nuked and Guardian installed.${C_RESET}\n"
+    printf "${C_GREEN}✅ iPhone Mirroring Unblocked, Caches Cleared, and Trap Active.${C_RESET}\n"
 
 elif [ "$menu_choice" == "4" ]; then
     printf "\n${C_PURPLE}[*] Scanning Payloads for Custom Removal...${C_RESET}\n"
-    # (Same custom strip code as before, targeting MDM_ComputerPrefs.plist)
-    PROFILE_DIR="$DATA_VOL/private/var/db/ConfigurationProfiles"
-    MDM_FILE=$(find "$PROFILE_DIR" -name "MDM_ComputerPrefs.plist" 2>/dev/null | head -n 1)
+    MDM_FILE=$(find "$DATA_VOL" -name "MDM_ComputerPrefs.plist" 2>/dev/null | head -n 1)
     TEMP="$DATA_VOL/private/var/root/temp_edit.plist"
     plutil -convert xml1 -o "$TEMP" "$MDM_FILE" 2>/dev/null
     chflags nouchg "$MDM_FILE" 2>/dev/null
+    
     j=0
     while /usr/libexec/PlistBuddy -c "Print :PayloadContent:$j" "$TEMP" >/dev/null 2>&1; do
         p_name=$(/usr/libexec/PlistBuddy -c "Print :PayloadContent:$j:PayloadDisplayName" "$TEMP" 2>/dev/null)
@@ -167,12 +247,29 @@ elif [ "$menu_choice" == "4" ]; then
         printf "${C_PURPLE}$((j+1))) $p_name${C_RESET}\n"
         ((j++))
     done
+    
     if [ "$j" -gt 0 ]; then
-        read -p "$(printf "${C_YELLOW}Enter numbers to delete: ${C_RESET}")" selection
-        # (deletion logic...)
-        cp "$TEMP" "$MDM_FILE"
-        chflags uchg "$MDM_FILE" 2>/dev/null
-        printf "${C_GREEN}✅ Selected items removed.${C_RESET}\n"
+        read -p "$(printf "${C_YELLOW}Enter numbers to delete (e.g., 1, 3-5): ${C_RESET}")" selection
+        if [ -n "$selection" ]; then
+            ZERO_BASED=()
+            IFS=',' read -ra ADDR <<< "$selection"
+            for part in "${ADDR[@]}"; do
+                part=$(echo "$part" | xargs)
+                if [[ "$part" =~ ^[0-9]+$ ]]; then ZERO_BASED+=($((part - 1))); fi
+                if [[ "$part" =~ ^([0-9]+)-([0-9]+)$ ]]; then
+                    for (( r=${BASH_REMATCH[1]}; r<=${BASH_REMATCH[2]}; r++ )); do ZERO_BASED+=($((r - 1))); done
+                fi
+            done
+            sorted=($(for i in "${ZERO_BASED[@]}"; do echo $i; done | sort -rn))
+            for idx in "${sorted[@]}"; do
+                if [ "$idx" -ge 0 ] && [ "$idx" -lt "$j" ]; then 
+                    /usr/libexec/PlistBuddy -c "Delete :PayloadContent:$idx" "$TEMP"
+                fi
+            done
+            cp "$TEMP" "$MDM_FILE"
+            chflags uchg "$MDM_FILE" 2>/dev/null
+            printf "${C_GREEN}✅ Selected items removed and locked.${C_RESET}\n"
+        fi
     fi
     rm -f "$TEMP"
 
@@ -184,10 +281,9 @@ elif [ "$menu_choice" == "5" ]; then
     printf "${C_GREEN}✅ ALL profiles erased.${C_RESET}\n"
 fi
 
-# --- FINAL STEP: ASSAFDORI BYPASS & MDM DISABLE ---
+# --- FINAL STEP: ASSAFDORI BYPASS & MDM DAEMON KILLER ---
 if [ "$menu_choice" != "5" ]; then
-    # We disable the MDM daemon so it can't push the profile back immediately
-    printf "\n${C_BLUE}[*] Disabling MDM push daemon...${C_RESET}\n"
+    printf "\n${C_BLUE}[*] Disabling MDM push daemon (Prevents reinstalls)...${C_RESET}\n"
     cat << 'EOF' > "$DATA_VOL/private/var/root/disable-mdm.sh"
 #!/bin/bash
 launchctl unload /System/Library/LaunchDaemons/com.apple.mdmclient.daemon.plist 2>/dev/null
