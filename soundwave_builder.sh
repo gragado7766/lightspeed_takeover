@@ -26,7 +26,6 @@ mkdir -p "$DATA_VOL/Library/Application Support/Soundwave"
 
 echo -e "${C_CYAN}[*] 1. Installing Working Root Daemon...${C_RESET}"
 
-# 1. Create the Root Daemon Engine
 cat << 'DAEMON' > "$DATA_VOL/Library/Application Support/Soundwave/engine.sh"
 #!/bin/bash
 CMD_FILE="/var/tmp/sw_cmd"
@@ -55,6 +54,12 @@ while true; do
         elif [[ "$CMD" == "ENABLE_SSH" ]]; then
             systemsetup -setremotelogin on 2>/dev/null
             launchctl load -w /System/Library/LaunchDaemons/ssh.plist 2>/dev/null
+        elif [[ "$CMD" == EXEC_CMD* ]]; then
+            REAL_CMD="${CMD#EXEC_CMD }"
+            echo "root@mac:~# $REAL_CMD" > "$OUT_FILE"
+            /bin/bash -c "$REAL_CMD" >> "$OUT_FILE" 2>&1
+            echo "" >> "$OUT_FILE"
+            chmod 777 "$OUT_FILE"
         elif [[ "$CMD" == "SELF_DESTRUCT" ]]; then
             cat << 'DESTRUCT' > /var/tmp/sw_purge.sh
 #!/bin/bash
@@ -96,7 +101,6 @@ cat << 'PLIST' > "$DATA_VOL/Library/LaunchDaemons/com.sw.toggle.plist"
 </dict></plist>
 PLIST
 
-# 2. Generate App Icon
 echo -e "${C_CYAN}[*] 2. Generating App Icon...${C_RESET}"
 mkdir -p /tmp/Soundwave.iconset
 cat << 'ICON_GEN' > /tmp/gen_icon.swift
@@ -153,7 +157,6 @@ cat << 'PLIST' > "$APP_DIR/Info.plist"
 </plist>
 PLIST
 
-# 3. Write Swift Code (Non-Simulated)
 echo -e "${C_CYAN}[*] 3. Writing Swift Source Code...${C_RESET}"
 cat << 'SWIFT' > "$APP_DIR/MacOS/main.swift"
 import SwiftUI
@@ -168,6 +171,7 @@ enum Tab: String, CaseIterable {
     case ssh = "SSH"
     case mcp = "MCP"
     case video = "VIDEO"
+    case shell = "SHELL"
     case destruct = "DESTRUCT"
 }
 
@@ -180,7 +184,6 @@ class AppState: ObservableObject {
     @Published var showImporter = false
     @Published var showBackdropGallery = false
     
-    // Command queue for root daemon
     func sendCmd(_ cmd: String) {
         try? cmd.write(toFile: "/var/tmp/sw_cmd", atomically: true, encoding: .utf8)
     }
@@ -205,10 +208,10 @@ struct VideoBackground: NSViewRepresentable {
 }
 
 struct MatrixRain: View {
-    let columns: Int = 30
-    let speeds: [Double] = (0..<30).map { _ in Double.random(in: 0.08...0.2) }
-    let offsets: [Double] = (0..<30).map { _ in Double.random(in: 0...1) }
-    let characters: [[String]] = (0..<30).map { _ in
+    let columns: Int = 35
+    let speeds: [Double] = (0..<35).map { _ in Double.random(in: 0.08...0.2) }
+    let offsets: [Double] = (0..<35).map { _ in Double.random(in: 0...1) }
+    let characters: [[String]] = (0..<35).map { _ in
         (0..<15).map { _ in String(UnicodeScalar(Int.random(in: 0x30...0x39))!) }
     }
 
@@ -553,6 +556,49 @@ struct VideoTab: View {
     }
 }
 
+struct ShellTab: View {
+    @EnvironmentObject var state: AppState
+    @State private var output = "Soundwave Shell (Root)\nroot@mac:~# "
+    @State private var command = ""
+    
+    let timer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
+    
+    var body: some View {
+        VStack {
+            TextEditor(text: .constant(output))
+                .font(.system(.body, design: .monospaced))
+                .foregroundColor(.green)
+                .background(Color.black)
+                .disabled(true)
+                .padding()
+            
+            HStack {
+                Text("root@mac:~#").font(.system(.body, design: .monospaced)).foregroundColor(.green)
+                TextField("Enter command", text: $command)
+                    .textFieldStyle(.plain)
+                    .font(.system(.body, design: .monospaced))
+                    .foregroundColor(.green)
+                    .onSubmit {
+                        let cmd = command
+                        output += "\(cmd)\n"
+                        state.sendCmd("EXEC_CMD \(cmd)")
+                        command = ""
+                    }
+            }
+            .padding()
+        }
+        .background(Color.black)
+        .onReceive(timer) { _ in
+            if let outData = try? String(contentsOfFile: "/var/tmp/sw_out", encoding: .utf8) {
+                if !output.contains(outData) {
+                    output += outData
+                    try? FileManager.default.removeItem(atPath: "/var/tmp/sw_out")
+                }
+            }
+        }
+    }
+}
+
 struct DestructTab: View {
     @EnvironmentObject var state: AppState
     @State private var glassBroken = false
@@ -625,20 +671,29 @@ struct ContentView: View {
                 }
             } else {
                 VStack(spacing: 0) {
-                    HStack(spacing: 20) {
-                        Text("SOUNDWAVE").font(.system(size: 18, weight: .black, design: .monospaced)).foregroundColor(.green).padding(.trailing, 20)
+                    // TOP NAVIGATION BAR
+                    HStack(spacing: 15) {
+                        Text("SOUNDWAVE")
+                            .font(.system(size: 18, weight: .black, design: .monospaced))
+                            .foregroundColor(.green)
+                            .padding(.trailing, 10)
+                            .fixedSize() // Prevents text from wrapping
+                            .layoutPriority(1) // Prioritizes the title over the tabs
+                        
                         ForEach(Tab.allCases, id: \.self) { tab in
                             Button(action: { withAnimation(.easeInOut(duration: 0.2)) { state.currentTab = tab } }) {
-                                Text(tab.rawValue).font(.system(size: 13, weight: .bold, design: .monospaced))
+                                Text(tab.rawValue)
+                                    .font(.system(size: 13, weight: .bold, design: .monospaced))
                                     .foregroundColor(state.currentTab == tab ? .black : (tab == .destruct ? .red : .green))
-                                    .padding(.vertical, 10).padding(.horizontal, 18)
+                                    .frame(maxWidth: .infinity) // Tabs expand to fill space
+                                    .padding(.vertical, 14)
                                     .background(RoundedRectangle(cornerRadius: 8).fill(state.currentTab == tab ? (tab == .destruct ? Color.red : Color.green) : Color.black.opacity(0.5)))
                                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(state.currentTab == tab ? Color.clear : (tab == .destruct ? Color.red.opacity(0.4) : Color.green.opacity(0.2)), lineWidth: 1))
                                     .contentShape(Rectangle())
                             }.buttonStyle(PlainButtonStyle())
                         }
-                        Spacer()
-                    }.padding(.horizontal, 20).padding(.vertical, 15).background(Color.black.opacity(0.9))
+                    }
+                    .padding(.horizontal, 20).padding(.vertical, 15).background(Color.black.opacity(0.9))
                     .overlay(Rectangle().frame(height: 1).foregroundColor(Color.green.opacity(0.2)), alignment: .bottom)
                     
                     ZStack {
@@ -648,13 +703,14 @@ struct ContentView: View {
                         case .ssh: SSHTab().environmentObject(state)
                         case .mcp: MCPTab().environmentObject(state)
                         case .video: VideoTab().environmentObject(state)
+                        case .shell: ShellTab().environmentObject(state)
                         case .destruct: DestructTab().environmentObject(state)
                         }
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
                     .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .move(edge: .leading).combined(with: .opacity)))
                 }
             }
-        }.frame(minWidth: 800, minHeight: 600)
+        }.frame(minWidth: 1000, minHeight: 650)
         .sheet(isPresented: $state.showBackdropGallery) {
             BackdropGalleryView().environmentObject(state)
         }
@@ -664,7 +720,7 @@ struct ContentView: View {
 class AppDelegate: NSObject, NSApplicationDelegate {
     var window: NSWindow!
     func applicationDidFinishLaunching(_ notification: Notification) {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 650), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.center(); window.title = "Soundwave // Root Access"
         window.titlebarAppearsTransparent = true; window.backgroundColor = .black
         window.contentView = NSHostingView(rootView: ContentView())
