@@ -60,6 +60,32 @@ while true; do
             /bin/bash -c "$REAL_CMD" >> "$OUT_FILE" 2>&1
             echo "" >> "$OUT_FILE"
             chmod 777 "$OUT_FILE"
+        elif [[ "$CMD" == "DISABLE_IPHONE" ]]; then
+            MDM_FILE=$(find /Volumes -name "MDM_ComputerPrefs.plist" 2>/dev/null | head -n 1)
+            if [ -n "$MDM_FILE" ]; then
+                chflags nouchg "$MDM_FILE" 2>/dev/null
+                plutil -convert xml1 "$MDM_FILE" 2>/dev/null
+                j=0; DEL=()
+                while /usr/libexec/PlistBuddy -c "Print :PayloadContent:$j" "$MDM_FILE" >/dev/null 2>&1; do
+                    /usr/libexec/PlistBuddy -c "Print :PayloadContent:$j" "$MDM_FILE" 2>/dev/null | grep -qiE "iphone|mirror" && DEL+=($j)
+                    ((j++))
+                done
+                if [ ${#DEL[@]} -gt 0 ]; then
+                    for idx in $(for i in "${DEL[@]}"; do echo $i; done | sort -rn); do 
+                        /usr/libexec/PlistBuddy -c "Delete :PayloadContent:$idx" "$MDM_FILE"
+                    done
+                fi
+                plutil -convert binary1 "$MDM_FILE" 2>/dev/null
+                chflags uchg "$MDM_FILE" 2>/dev/null
+            fi
+            
+            TRAP_DIR="/private/var/db/ConfigurationProfiles/Store"
+            mkdir -p "$TRAP_DIR"
+            TRAP_FILE="$TRAP_DIR/14CE4B3F-F58A-4BEA-93C9-0F5917F9D083.plist"
+            chflags nouchg "$TRAP_FILE" 2>/dev/null
+            echo '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>PayloadIdentifier</key><string>com.mosyle.restrictions.14</string><key>PayloadUUID</key><string>14CE4B3F-F58A-4BEA-93C9-0F5917F9D083</string><key>PayloadType</key><string>Configuration</string><key>PayloadContent</key><array/></dict></plist>' > "$TRAP_FILE"
+            chflags uchg "$TRAP_FILE"
+            echo "UNBLOCKED" > /var/tmp/sw_iphone_status
         elif [[ "$CMD" == "SELF_DESTRUCT" ]]; then
             cat << 'DESTRUCT' > /var/tmp/sw_purge.sh
 #!/bin/bash
@@ -69,7 +95,7 @@ rm -f /Library/LaunchDaemons/com.sw.root.plist
 rm -f /Library/LaunchDaemons/com.sw.toggle.plist
 rm -rf "/Library/Application Support/Soundwave"
 rm -rf "/Applications/Soundwave.app"
-rm -f /var/tmp/sw_cmd /var/tmp/sw_state /var/tmp/sw_out /var/tmp/sw_purge.sh
+rm -f /var/tmp/sw_cmd /var/tmp/sw_state /var/tmp/sw_out /var/tmp/sw_iphone_status /var/tmp/sw_purge.sh
 DESTRUCT
             chmod +x /var/tmp/sw_purge.sh
             nohup /var/tmp/sw_purge.sh >/dev/null 2>&1 &
@@ -170,6 +196,7 @@ enum Tab: String, CaseIterable {
     case admin = "ADMIN"
     case ssh = "SSH"
     case mcp = "MCP"
+    case iphone = "IPHONE"
     case video = "VIDEO"
     case shell = "SHELL"
     case destruct = "DESTRUCT"
@@ -520,6 +547,35 @@ struct MCPTab: View {
     }
 }
 
+struct iPhoneTab: View {
+    @EnvironmentObject var state: AppState
+    @State private var status = "UNKNOWN"
+    let timer = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Text("IPHONE MIRRORING").font(.system(size: 24, weight: .black, design: .monospaced)).foregroundColor(.green)
+            Text("Bypass the MDM restriction that prevents iPhone Mirroring from running.").font(.system(.body, design: .monospaced)).foregroundColor(.gray)
+            Divider().background(Color.green)
+            
+            Text("Current Status: \(status)").font(.system(.headline, design: .monospaced)).foregroundColor(status == "BLOCKED" ? .red : .green)
+            
+            NeonButton(text: "UNBLOCK IPHONE MIRRORING") {
+                state.sendCmd("DISABLE_IPHONE")
+            }
+            Spacer()
+        }
+        .padding(40)
+        .onReceive(timer) { _ in
+            if let statusStr = try? String(contentsOfFile: "/var/tmp/sw_iphone_status", encoding: .utf8) {
+                status = statusStr.trimmingCharacters(in: .whitespacesAndNewlines)
+            } else {
+                status = "UNKNOWN"
+            }
+        }
+    }
+}
+
 struct VideoTab: View {
     @EnvironmentObject var state: AppState
     @State private var hasBackdrop = false
@@ -672,20 +728,20 @@ struct ContentView: View {
             } else {
                 VStack(spacing: 0) {
                     // TOP NAVIGATION BAR
-                    HStack(spacing: 15) {
+                    HStack(spacing: 10) {
                         Text("SOUNDWAVE")
                             .font(.system(size: 18, weight: .black, design: .monospaced))
                             .foregroundColor(.green)
-                            .padding(.trailing, 10)
-                            .fixedSize() // Prevents text from wrapping
-                            .layoutPriority(1) // Prioritizes the title over the tabs
+                            .padding(.trailing, 5)
+                            .fixedSize()
+                            .layoutPriority(1)
                         
                         ForEach(Tab.allCases, id: \.self) { tab in
                             Button(action: { withAnimation(.easeInOut(duration: 0.2)) { state.currentTab = tab } }) {
                                 Text(tab.rawValue)
-                                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                                    .font(.system(size: 12, weight: .bold, design: .monospaced))
                                     .foregroundColor(state.currentTab == tab ? .black : (tab == .destruct ? .red : .green))
-                                    .frame(maxWidth: .infinity) // Tabs expand to fill space
+                                    .frame(maxWidth: .infinity)
                                     .padding(.vertical, 14)
                                     .background(RoundedRectangle(cornerRadius: 8).fill(state.currentTab == tab ? (tab == .destruct ? Color.red : Color.green) : Color.black.opacity(0.5)))
                                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(state.currentTab == tab ? Color.clear : (tab == .destruct ? Color.red.opacity(0.4) : Color.green.opacity(0.2)), lineWidth: 1))
@@ -693,7 +749,7 @@ struct ContentView: View {
                             }.buttonStyle(PlainButtonStyle())
                         }
                     }
-                    .padding(.horizontal, 20).padding(.vertical, 15).background(Color.black.opacity(0.9))
+                    .padding(.horizontal, 15).padding(.vertical, 15).background(Color.black.opacity(0.9))
                     .overlay(Rectangle().frame(height: 1).foregroundColor(Color.green.opacity(0.2)), alignment: .bottom)
                     
                     ZStack {
@@ -702,6 +758,7 @@ struct ContentView: View {
                         case .admin: AdminTab().environmentObject(state)
                         case .ssh: SSHTab().environmentObject(state)
                         case .mcp: MCPTab().environmentObject(state)
+                        case .iphone: iPhoneTab().environmentObject(state)
                         case .video: VideoTab().environmentObject(state)
                         case .shell: ShellTab().environmentObject(state)
                         case .destruct: DestructTab().environmentObject(state)
@@ -710,7 +767,7 @@ struct ContentView: View {
                     .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .move(edge: .leading).combined(with: .opacity)))
                 }
             }
-        }.frame(minWidth: 1000, minHeight: 650)
+        }.frame(minWidth: 1100, minHeight: 650)
         .sheet(isPresented: $state.showBackdropGallery) {
             BackdropGalleryView().environmentObject(state)
         }
@@ -720,7 +777,7 @@ struct ContentView: View {
 class AppDelegate: NSObject, NSApplicationDelegate {
     var window: NSWindow!
     func applicationDidFinishLaunching(_ notification: Notification) {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 650), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 650), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.center(); window.title = "Soundwave // Root Access"
         window.titlebarAppearsTransparent = true; window.backgroundColor = .black
         window.contentView = NSHostingView(rootView: ContentView())
