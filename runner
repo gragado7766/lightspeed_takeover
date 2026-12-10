@@ -6,12 +6,12 @@ clear
 printf "${C_CYAN}╔══════════════════════════════════════════════════╗${C_RESET}\n"
 printf "${C_CYAN}║${C_WHITE}           🚀 SOUNDWAVE TAKEOVER (v29)           ${C_CYAN}║${C_RESET}\n"
 printf "${C_CYAN}╚══════════════════════════════════════════════════╝${C_RESET}\n"
-printf "${C_GREEN} [1]${C_RESET} Stop and Exit\n"
-printf "${C_GREEN} [2]${C_RESET} Bypass MDM + Kill Lightspeed\n"
-printf "${C_GREEN} [3]${C_RESET} Remove iPhone Mirroring Block \n"
-printf "${C_PURPLE} [4]${C_RESET} Custom Profile Remover \n"
+printf "${C_PURPLE} [1]${C_RESET} Stop and Exit\n"
+printf "${C_PURPLE} [2]${C_RESET} Bypass MDM + Kill Lightspeed\n"
+printf "${C_PURPLE} [3]${C_RESET} Remove iPhone Mirroring Block\n"
+printf "${C_PURPLE} [4]${C_RESET} Custom Profile Remover\n"
 printf "${C_RED} [5]${C_RESET} Erasure (Nuclear Option - removes all profiles)\n"
-printf "${C_CYAN} [6]${C_RESET} Install Soundwave App + Root Daemon + MCP Base\n"
+printf "${C_PURPLE} [6]${C_RESET} Install Soundwave App + Root Daemon + MCP Base\n"
 printf "${C_CYAN}╚══════════════════════════════════════════════════╝${C_RESET}\n"
 
 read -p "$(printf "${C_WHITE} 👉 Select an option [1-6]: ${C_RESET}")" menu_choice
